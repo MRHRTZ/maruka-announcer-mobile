@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">"Maruka Announcer"</string>
+    <string name="main_activity_title">"Maruka Announcer"</string>
+    <string name="playback_channel">Playback</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="next">Next song</string>
+</resources>

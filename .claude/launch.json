@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "maruka", "runtimeExecutable": "cargo", "runtimeArgs": ["run", "-p", "maruka-server"], "port": 8080 }
+  ]
+}

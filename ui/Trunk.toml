@@ -1,0 +1,11 @@
+[build]
+target = "index.html"
+dist = "dist"
+
+[serve]
+address = "127.0.0.1"
+port = 1420
+
+# `trunk serve` + `cargo run -p maruka-server` gives live reload in a browser.
+[[proxy]]
+backend = "http://127.0.0.1:8080/api"

@@ -1,0 +1,8 @@
+/target
+/ui/dist
+*.keystore
+*.jks
+keystore.properties
+*.apk
+.kotlin
+/src-tauri/gen/schemas

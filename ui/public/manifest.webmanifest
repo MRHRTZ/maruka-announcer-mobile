@@ -1,0 +1,9 @@
+{
+  "name": "Maruka Announcer",
+  "short_name": "Maruka",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f3f5f8",
+  "theme_color": "#f3f5f8",
+  "icons": [{ "src": "/icon.png", "sizes": "any", "type": "image/png" }]
+}
