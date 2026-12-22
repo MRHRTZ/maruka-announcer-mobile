@@ -51,6 +51,13 @@
   :root[data-look="auto"][data-accent="violet"] { --accent-soft: #2b2150; --accent-ink: #bda6ff; }
 }
 
+/* A color picked in Settings: root gets --c (and --on-accent) from the app. */
+[data-accent="custom"] { --accent: var(--c); --accent-soft: color-mix(in srgb, var(--c) 14%, #fff); --accent-ink: color-mix(in srgb, var(--c) 80%, #000); }
+:root[data-look="dark"][data-accent="custom"] { --accent-soft: color-mix(in srgb, var(--c) 24%, #0d1218); --accent-ink: color-mix(in srgb, var(--c) 55%, #fff); }
+@media (prefers-color-scheme: dark) {
+  :root[data-look="auto"][data-accent="custom"] { --accent-soft: color-mix(in srgb, var(--c) 24%, #0d1218); --accent-ink: color-mix(in srgb, var(--c) 55%, #fff); }
+}
+
 /* ---------- Base ---------- */
 *, *::before, *::after { box-sizing: border-box; margin: 0; }
 html { background: var(--bg); -webkit-text-size-adjust: 100%; }
@@ -290,6 +297,10 @@ input[type="text"]:focus, .search:focus-within { outline: 0; border-color: var(-
 .swatch { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--accent); color: #fff; }
 .swatch .icon { opacity: 0; stroke-width: 2.6; }
 .swatch[aria-pressed="true"] .icon { opacity: 1; }
+.swatch.custom { position: relative; overflow: hidden; cursor: pointer; }
+.swatch.custom[aria-pressed="false"] { background: conic-gradient(#e5484d, #f5a524, #46a758, #0b62e0, #8e4ec6, #e5484d); }
+.swatch.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.swatch.custom .icon { pointer-events: none; }
 .about { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 24px; font-size: 13px; color: var(--muted); }
 .about .icon { width: 18px; height: 18px; }
 
@@ -297,6 +308,13 @@ input[type="text"]:focus, .search:focus-within { outline: 0; border-color: var(-
 .player { position: fixed; z-index: 30; inset: 0; display: flex; flex-direction: column; padding: var(--top) max(24px, calc((100vw - var(--width)) / 2)) calc(var(--bottom) + 24px); background: var(--bg); overflow-y: auto; }
 .player .sheet-head { padding: 8px 0; margin: 0 -8px; min-height: 64px; font-size: 14px; font-weight: 600; color: var(--muted); }
 .spacer { width: 48px; }
+.head-actions { display: flex; gap: 4px; min-width: 48px; justify-content: flex-end; }
+.stage.hidden { display: none; }
+.lyrics { flex: 1 1 0; min-height: 200px; max-height: 44vh; overflow-y: auto; padding: 16px 8px; border-radius: 20px; background: var(--sunk); text-align: center; scroll-behavior: smooth; }
+.lyrics p { margin: 0 0 12px; font-size: 18px; font-weight: 600; line-height: 1.35; color: var(--muted); transition: color .2s, transform .2s; }
+.lyrics p.tap { cursor: pointer; }
+.lyrics p.on { color: var(--ink); font-size: 20px; }
+.lyrics .note { margin-top: 40px; font-weight: 500; font-size: 15px; }
 .stage .cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 20px; }
 .stage { position: relative; width: 100%; aspect-ratio: 16 / 9; flex: none; border-radius: 20px; background: var(--sunk); }
 .on-air { position: absolute; z-index: 32; inset: 0; display: grid; place-items: center; border-radius: 20px; background: var(--accent); color: var(--on-accent); }

@@ -177,6 +177,28 @@ pub fn SettingsPage() -> impl IntoView {
                             }
                         })
                         .collect_view()}
+                    // Any color: opens the system color picker.
+                    <label
+                        class="swatch custom"
+                        data-accent="custom"
+                        style:--c=move || app.settings.with(|s| s.custom_color.clone())
+                        aria-pressed=move || (app.settings.with(|s| s.accent) == Accent::Custom).to_string()
+                    >
+                        <input
+                            type="color"
+                            aria-label=app.t("Warna pilihan sendiri", "Custom color")
+                            prop:value=move || app.settings.with(|s| s.custom_color.clone())
+                            on:input:target=move |e| {
+                                let v = e.target().value();
+                                app.settings
+                                    .update(|s| {
+                                        s.custom_color = v;
+                                        s.accent = Accent::Custom;
+                                    });
+                            }
+                        />
+                        {icon(Icon::Check)}
+                    </label>
                 </div>
             </div>
             <div class="field">

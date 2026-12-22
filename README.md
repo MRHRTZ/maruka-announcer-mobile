@@ -31,6 +31,8 @@ shows YouTube's embedded player instead. That one pauses when the app is out of 
 `MainActivity.kt` makes its frames report "visible", and `bridge.js` resumes the pause
 Android's WebView forces (pauses you ask for still apply). In a browser, the video is always on.
 
+The player can show lyrics (button in its header), fetched from [LRCLIB](https://lrclib.net): timed lines follow the song when available. Settings → Appearance also takes any color from a color picker.
+
 All data stays on the device (localStorage, and IndexedDB for audio). Uninstalling the app
 or clearing the browser's site data erases it.
 

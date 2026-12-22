@@ -139,9 +139,17 @@ fn Shell() -> impl IntoView {
     }
 }
 
+/// `#rrggbb` as its three parts.
+fn hex_rgb(s: &str) -> Option<(u8, u8, u8)> {
+    let h = s.strip_prefix('#').filter(|h| h.len() == 6 && h.is_ascii())?;
+    let part = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok();
+    Some((part(0)?, part(2)?, part(4)?))
+}
+
 fn apply_theme(app: App) {
     Effect::new(move |_| {
         let (look, accent, lang) = app.settings.with(|s| (s.appearance, s.accent, s.lang));
+        let custom = app.settings.with(|s| s.custom_color.clone());
         let player_open = app.sheet.with(|s| *s == Some(Sheet::Player));
         // A browser has no native player, so there the video is always what plays.
         let show_video = app.show_video();
@@ -152,6 +160,20 @@ fn apply_theme(app: App) {
             Appearance::Light => "light",
             Appearance::Dark => "dark",
         };
+        // A picked color is handed to the stylesheet, with white or black text on top of it
+        // depending on how light it is.
+        let style = match (accent, hex_rgb(&custom)) {
+            (crate::store::Accent::Custom, Some((r, g, b))) => {
+                let light = 0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b) > 160.0;
+                format!("--c:{custom};--on-accent:{}", if light { "#111" } else { "#fff" })
+            }
+            _ => String::new(),
+        };
+        if style.is_empty() {
+            let _ = root.remove_attribute("style");
+        } else {
+            let _ = root.set_attribute("style", &style);
+        }
         for (name, value) in [
             ("data-look", look),
             ("data-accent", accent.name()),
@@ -159,7 +181,8 @@ fn apply_theme(app: App) {
             // The video element lives outside the app tree and follows the player sheet.
             ("data-player", if player_open { "open" } else { "closed" }),
             ("data-sheet", if any_open { "open" } else { "closed" }),
-            ("data-video", if show_video { "on" } else { "off" }),
+            // Lyrics cover the video, which keeps playing out of sight.
+            ("data-video", if show_video && !app.settings.with(|s| s.lyrics) { "on" } else { "off" }),
         ] {
             let _ = root.set_attribute(name, value);
         }

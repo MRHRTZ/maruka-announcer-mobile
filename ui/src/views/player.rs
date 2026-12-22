@@ -5,7 +5,16 @@ use super::{
     parts::{clock, icon, Icon, TrackInfo},
 };
 use crate::app::{App, Sheet};
-use leptos::prelude::*;
+use crate::bridge::{self, Lyrics};
+use leptos::{prelude::*, task::spawn_local};
+
+#[derive(Clone, PartialEq)]
+enum Words {
+    Loading,
+    Missing,
+    Offline,
+    Got(Lyrics),
+}
 
 #[derive(Clone, PartialEq)]
 struct Now {
@@ -107,6 +116,45 @@ pub fn PlayerSheet() -> impl IntoView {
     let shown = move || scrub.get().unwrap_or_else(|| app.position.get());
     let can_seek = move || !app.safe() && app.clip.with(Option::is_none) && app.duration.get() > 0.0;
     let has_previous = move || app.queue.with(|q| q.has_previous());
+    let lyrics_on = move || app.settings.with(|s| s.lyrics);
+
+    // The song shown in the player, and its lyrics (looked up only while they're showing).
+    let song = Memo::new(move |_| {
+        if app.clip.with(Option::is_some) {
+            return None;
+        }
+        app.preview
+            .with(|p| p.as_ref().map(|p| p.track.clone()))
+            .or_else(|| app.queue.with(|q| q.current().or_else(|| q.upcoming().first()).map(|i| i.track.clone())))
+    });
+    let words = RwSignal::new(Words::Loading);
+    Effect::new(move |_| {
+        let (on, current) = (lyrics_on(), song.get());
+        let Some(t) = current.filter(|_| on) else { return };
+        words.set(Words::Loading);
+        spawn_local(async move {
+            let found = bridge::lyrics(&t.artist, &t.title, f64::from(t.duration)).await;
+            if song_is(&t, song.get_untracked()) {
+                words.set(match found {
+                    Ok(Some(l)) => Words::Got(l),
+                    Ok(None) => Words::Missing,
+                    Err(()) => Words::Offline,
+                });
+            }
+        });
+    });
+    // The line being sung: the last one that has started.
+    let active = Memo::new(move |_| match words.get() {
+        Words::Got(l) if l.synced => {
+            let at = app.position.get() + 0.3;
+            l.lines.iter().rposition(|(t, _)| t.is_some_and(|t| t <= at))
+        }
+        _ => None,
+    });
+    Effect::new(move |_| {
+        active.track();
+        bridge::lyrics_scroll();
+    });
 
     view! {
         <section class="player" role="dialog" aria-modal="true" aria-label=app.t("Pemutar", "Player")>
@@ -115,6 +163,16 @@ pub fn PlayerSheet() -> impl IntoView {
                     {icon(Icon::Down)}
                 </button>
                 <span>{move || app.settings.with(|s| s.station.clone())}</span>
+                <div class="head-actions">
+                <button
+                    class="ghost round"
+                    class:on=lyrics_on
+                    aria-pressed=move || lyrics_on().to_string()
+                    aria-label=app.t("Lirik", "Lyrics")
+                    on:click=move |_| app.settings.update(|s| s.lyrics = !s.lyrics)
+                >
+                    {icon(Icon::Lyrics)}
+                </button>
                 // Video or audio only for this player (the same switch as in Settings).
                 // Without the Android app the video is all there is, so there's nothing to switch.
                 {if crate::bridge::has_native() {
@@ -140,13 +198,52 @@ pub fn PlayerSheet() -> impl IntoView {
                     }
                         .into_any()
                 } else {
-                    view! { <span class="spacer"></span> }.into_any()
+                    ().into_any()
                 }}
+                </div>
             </header>
 
             // With "Play video" on, the video itself (#yt) is positioned over this slot.
             // Otherwise the slot shows the cover.
-            <div class="stage">
+            <Show when=lyrics_on>
+                <div class="lyrics">
+                    {move || match words.get() {
+                        Words::Loading => view! { <p class="note">{app.t("Memuat lirik…", "Loading lyrics…")}</p> }.into_any(),
+                        Words::Missing => {
+                            view! { <p class="note">{app.t("Lirik tidak ditemukan", "No lyrics found")}</p> }.into_any()
+                        }
+                        Words::Offline => {
+                            view! { <p class="note">{app.t("Lirik tidak bisa dimuat", "Couldn't load the lyrics")}</p> }
+                                .into_any()
+                        }
+                        Words::Got(l) => {
+                            let synced = l.synced;
+                            l.lines
+                                .into_iter()
+                                .enumerate()
+                                .map(|(i, (t, text))| {
+                                    let text = if text.is_empty() { "♪".to_string() } else { text };
+                                    view! {
+                                        <p
+                                            class:on=move || active.get() == Some(i)
+                                            class:tap=synced
+                                            on:click=move |_| {
+                                                if let (Some(t), true) = (t, can_seek()) {
+                                                    app.seek(t);
+                                                }
+                                            }
+                                        >
+                                            {text}
+                                        </p>
+                                    }
+                                })
+                                .collect_view()
+                                .into_any()
+                        }
+                    }}
+                </div>
+            </Show>
+            <div class="stage" class:hidden=lyrics_on>
                 {move || {
                     now.get()
                         .map(|n| {
@@ -278,4 +375,9 @@ pub fn PlayerSheet() -> impl IntoView {
             }}
         </section>
     }
+}
+
+/// Whether `now` (read again after waiting) is still the song the lookup was for.
+fn song_is(asked: &maruka_core::Track, now: Option<maruka_core::Track>) -> bool {
+    now.as_ref() == Some(asked)
 }

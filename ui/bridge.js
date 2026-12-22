@@ -297,3 +297,69 @@ export function mediaUpdate(title, artist, art, isPlaying) {
   });
   navigator.mediaSession.playbackState = isPlaying ? "playing" : "paused";
 }
+
+
+// ---------- Lyrics (LRCLIB: free, no key; synced lines when it has them) ----------
+const lyricCache = new Map();
+const tidy = (s) =>
+  s
+    .replace(/\s*[(\[][^)\]]*(official|video|audio|lyrics?|visuali[sz]er|\bmv\b|\bhd\b|4k|remaster)[^)\]]*[)\]]/gi, "")
+    .replace(/\s*-\s*topic$/i, "")
+    .trim();
+
+function parseLrc(text) {
+  const lines = [];
+  for (const raw of text.split("\n")) {
+    const stamps = [...raw.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)];
+    if (!stamps.length) continue;
+    const words = raw.replace(/\[[^\]]*\]/g, "").trim();
+    for (const m of stamps) lines.push([Number(m[1]) * 60 + Number(m[2]), words]);
+  }
+  return lines.sort((a, b) => a[0] - b[0]);
+}
+
+// Resolves to JSON {synced, lines:[[seconds|null, text]]}, or "" when there are none.
+// Rejects when the service can't be reached (so the page can say so, and try again later).
+export async function lyricsFetch(artist, title, duration) {
+  const a = tidy(artist);
+  const t = tidy(title);
+  const key = `${a}\n${t}\n${Math.round(duration)}`;
+  if (lyricCache.has(key)) return lyricCache.get(key);
+  const get = async (path, params) => {
+    const r = await fetch(`https://lrclib.net/api/${path}?${new URLSearchParams(params)}`);
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error("lyrics");
+    return r.json();
+  };
+  const q = { artist_name: a, track_name: t };
+  if (duration > 0) q.duration = Math.round(duration);
+  let item = await get("get", q);
+  if (!item) {
+    const found = (await get("search", { artist_name: a, track_name: t })) || [];
+    const near = (x) => !(duration > 0) || Math.abs(x.duration - duration) <= 6;
+    item =
+      found.find((x) => x.syncedLyrics && near(x)) ||
+      found.find((x) => x.plainLyrics && near(x)) ||
+      null;
+  }
+  let out = "";
+  if (item && !item.instrumental) {
+    const synced = item.syncedLyrics ? parseLrc(item.syncedLyrics) : [];
+    if (synced.length) {
+      out = JSON.stringify({ synced: true, lines: synced });
+    } else if (item.plainLyrics) {
+      out = JSON.stringify({ synced: false, lines: item.plainLyrics.split("\n").map((l) => [null, l.trim()]) });
+    }
+  }
+  lyricCache.set(key, out);
+  return out;
+}
+
+// Keep the line being sung in the middle of the lyrics box.
+export function lyricsScroll() {
+  setTimeout(() => {
+    const box = document.querySelector(".lyrics");
+    const on = box && box.querySelector(".on");
+    if (on) box.scrollTo({ top: on.offsetTop - box.clientHeight / 2 + on.clientHeight / 2, behavior: "smooth" });
+  }, 0);
+}

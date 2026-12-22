@@ -13,7 +13,7 @@
     "withGlobalTauri": true,
     "windows": [{ "title": "Maruka Announcer", "width": 430, "height": 900, "useHttpsScheme": true }],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.youtube.com; frame-src https://www.youtube.com; img-src 'self' https: data: blob:; media-src 'self' blob: data:; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'"
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.youtube.com; frame-src https://www.youtube.com; img-src 'self' https: data: blob:; media-src 'self' blob: data:; connect-src 'self' ipc: http://ipc.localhost https://lrclib.net; style-src 'self' 'unsafe-inline'"
     }
   },
   "bundle": { "active": true, "targets": "all", "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico", "icons/icon.icns"] }

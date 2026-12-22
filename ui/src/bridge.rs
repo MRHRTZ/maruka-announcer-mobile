@@ -15,6 +15,10 @@ extern "C" {
     pub fn set_video(on: bool);
     #[wasm_bindgen(js_name = hasNative)]
     pub fn has_native() -> bool;
+    #[wasm_bindgen(catch, js_name = lyricsFetch)]
+    async fn lyrics_raw(artist: &str, title: &str, duration: f64) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(js_name = lyricsScroll)]
+    pub fn lyrics_scroll();
     #[wasm_bindgen(js_name = ytLoad)]
     pub fn yt_load(id: &str, start: f64, play: bool);
     #[wasm_bindgen(js_name = ytPlay)]
@@ -74,6 +78,19 @@ pub async fn backend<T: DeserializeOwned>(cmd: &str, arg: &str, value: &str) -> 
         Ok(v) => serde_json::from_str(&v.as_string().unwrap_or_default()).map_err(|_| ApiError::Unavailable),
         Err(e) => Err(serde_json::from_str(&e.as_string().unwrap_or_default()).unwrap_or(ApiError::Unavailable)),
     }
+}
+
+/// The words of a song. `synced` lines carry the second they start at.
+#[derive(Clone, Debug, PartialEq, serde::Deserialize)]
+pub struct Lyrics {
+    pub synced: bool,
+    pub lines: Vec<(Option<f64>, String)>,
+}
+
+/// `Ok(None)`: no lyrics exist for the song. `Err`: the service can't be reached.
+pub async fn lyrics(artist: &str, title: &str, duration: f64) -> Result<Option<Lyrics>, ()> {
+    let text = lyrics_raw(artist, title, duration).await.map_err(|_| ())?.as_string().unwrap_or_default();
+    Ok(serde_json::from_str(&text).ok())
 }
 
 pub async fn file_url(key: &str) -> Option<String> {

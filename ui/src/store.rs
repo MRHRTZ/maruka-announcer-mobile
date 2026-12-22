@@ -23,6 +23,8 @@ pub enum Accent {
     Emerald,
     Sunset,
     Violet,
+    /// The color picked in Settings (`Settings::custom_color`).
+    Custom,
 }
 
 impl Accent {
@@ -34,6 +36,7 @@ impl Accent {
             Accent::Emerald => "emerald",
             Accent::Sunset => "sunset",
             Accent::Violet => "violet",
+            Accent::Custom => "custom",
         }
     }
 }
@@ -54,6 +57,10 @@ pub struct Settings {
     /// Show the song's video in the player. Off: audio only, which is what the phone plays in
     /// the background.
     pub video: bool,
+    /// Show the lyrics in the player instead of the cover.
+    pub lyrics: bool,
+    /// `#rrggbb`, used when the accent is `Custom`.
+    pub custom_color: String,
 }
 
 impl Default for Settings {
@@ -72,6 +79,8 @@ impl Default for Settings {
             fade_out: 2.0,
             volume: 100.0,
             video: false,
+            lyrics: false,
+            custom_color: "#e0457b".into(),
         }
     }
 }
