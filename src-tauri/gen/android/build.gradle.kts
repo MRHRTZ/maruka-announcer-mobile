@@ -13,6 +13,8 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // NewPipe's extractor, which finds the audio stream of a YouTube video.
+        maven("https://jitpack.io")
     }
 }
 

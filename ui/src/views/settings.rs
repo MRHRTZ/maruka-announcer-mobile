@@ -111,6 +111,25 @@ pub fn SettingsPage() -> impl IntoView {
                     app.settings.update(|s| s.recommendations = (s.recommendations as f64 + d).clamp(0.0, 20.0) as usize)
                 }
             />
+            <Show when=move || crate::bridge::has_native()>
+                <button
+                    class="setting"
+                    role="switch"
+                    aria-checked=move || app.settings.with(|s| s.video).to_string()
+                    on:click=move |_| app.settings.update(|s| s.video = !s.video)
+                >
+                    <span class="info">
+                        <b>{app.t("Putar video", "Play video")}</b>
+                        <small>
+                            {app.t(
+                                "Mati: hanya audio, tetap berjalan di latar belakang. Nyala: video tampil di pemutar.",
+                                "Off: audio only, keeps playing in the background. On: the video shows in the player.",
+                            )}
+                        </small>
+                    </span>
+                    <span class="switch" class:on=move || app.settings.with(|s| s.video)></span>
+                </button>
+            </Show>
             <Stepper
                 label="Fade in"
                 hint=app.t("Saat musik mulai lagi", "When music comes back")

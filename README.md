@@ -23,8 +23,13 @@ the Android app.
 
 On Android, a media notification (`PlaybackService.kt`) keeps the app running with the
 screen off or another app open, with play/pause and next buttons. Announcements and sound
-effects are ordinary audio. Songs come from YouTube's embedded player, which may pause
-itself when it is out of sight; press play in the notification to continue.
+effects are ordinary audio. On Android, songs play as audio only through a native ExoPlayer
+(`NativeAudio.kt`), which keeps going in the background and with the screen off. The stream is
+found with NewPipeExtractor and fetched the way YouTube's own clients do (per-client headers,
+`range=` in the link). The **Play video** switch (Settings, or the camera button in the player)
+shows YouTube's embedded player instead. That one pauses when the app is out of sight:
+`MainActivity.kt` makes its frames report "visible", and `bridge.js` resumes the pause
+Android's WebView forces (pauses you ask for still apply). In a browser, the video is always on.
 
 All data stays on the device (localStorage, and IndexedDB for audio). Uninstalling the app
 or clearing the browser's site data erases it.
@@ -34,8 +39,8 @@ Keyboard shortcuts on a computer: `F1` `F2` `F3` for the steps, `Esc` for emerge
 ## Status
 
 Version 2.0.0. The interface is tested in a phone-sized browser. Still to be checked on a
-real phone: microphone recording, the on-screen keyboard, swiping, and playback in the
-background.
+real phone: microphone recording, the on-screen keyboard and swiping. Background playback
+was tested on a real phone.
 
 ## Layout
 

@@ -143,6 +143,8 @@ fn apply_theme(app: App) {
     Effect::new(move |_| {
         let (look, accent, lang) = app.settings.with(|s| (s.appearance, s.accent, s.lang));
         let player_open = app.sheet.with(|s| *s == Some(Sheet::Player));
+        // A browser has no native player, so there the video is always what plays.
+        let show_video = app.show_video();
         let any_open = open_panels(app) > 0;
         let Some(root) = document().document_element() else { return };
         let look = match look {
@@ -157,6 +159,7 @@ fn apply_theme(app: App) {
             // The video element lives outside the app tree and follows the player sheet.
             ("data-player", if player_open { "open" } else { "closed" }),
             ("data-sheet", if any_open { "open" } else { "closed" }),
+            ("data-video", if show_video { "on" } else { "off" }),
         ] {
             let _ = root.set_attribute(name, value);
         }

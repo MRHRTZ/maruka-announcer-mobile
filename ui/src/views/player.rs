@@ -115,13 +115,49 @@ pub fn PlayerSheet() -> impl IntoView {
                     {icon(Icon::Down)}
                 </button>
                 <span>{move || app.settings.with(|s| s.station.clone())}</span>
-                <span class="spacer"></span>
+                // Video or audio only for this player (the same switch as in Settings).
+                // Without the Android app the video is all there is, so there's nothing to switch.
+                {if crate::bridge::has_native() {
+                    view! {
+                        <button
+                            class="ghost round"
+                            class:on=move || app.settings.with(|s| s.video)
+                            aria-pressed=move || app.settings.with(|s| s.video).to_string()
+                            aria-label=app.t("Putar video", "Play video")
+                            on:click=move |_| {
+                                app.settings.update(|s| s.video = !s.video);
+                                app.say(
+                                    if app.settings.with_untracked(|s| s.video) {
+                                        app.t("Video nyala", "Video on")
+                                    } else {
+                                        app.t("Hanya audio", "Audio only")
+                                    },
+                                );
+                            }
+                        >
+                            {icon(Icon::Video)}
+                        </button>
+                    }
+                        .into_any()
+                } else {
+                    view! { <span class="spacer"></span> }.into_any()
+                }}
             </header>
 
-            // The video itself (#yt) is positioned over this slot.
+            // With "Play video" on, the video itself (#yt) is positioned over this slot.
+            // Otherwise the slot shows the cover.
             <div class="stage">
                 {move || {
-                    now.get().filter(|n| n.is_clip).map(|_| view! { <div class="on-air">{icon(Icon::Broadcast)}</div> })
+                    now.get()
+                        .map(|n| {
+                            if n.is_clip {
+                                view! { <div class="on-air">{icon(Icon::Broadcast)}</div> }.into_any()
+                            } else if !app.show_video() && !n.art.is_empty() {
+                                view! { <img class="cover" src=n.art alt="" referrerpolicy="no-referrer" /> }.into_any()
+                            } else {
+                                ().into_any()
+                            }
+                        })
                 }}
             </div>
 

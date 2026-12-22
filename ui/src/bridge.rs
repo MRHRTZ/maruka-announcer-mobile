@@ -11,6 +11,10 @@ extern "C" {
 
     #[wasm_bindgen(js_name = ytInit)]
     pub fn yt_init(on_state: &Closure<dyn FnMut(i32)>, on_error: &Closure<dyn FnMut(i32)>);
+    #[wasm_bindgen(js_name = setVideo)]
+    pub fn set_video(on: bool);
+    #[wasm_bindgen(js_name = hasNative)]
+    pub fn has_native() -> bool;
     #[wasm_bindgen(js_name = ytLoad)]
     pub fn yt_load(id: &str, start: f64, play: bool);
     #[wasm_bindgen(js_name = ytPlay)]

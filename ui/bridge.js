@@ -21,13 +21,75 @@ export async function backend(cmd, arg, value) {
   return body;
 }
 
-// ---------- YouTube ----------
-let yt = null;
-let ytReady = false;
-let queued = null; // load requested before the player was ready
+// ---------- Song player ----------
+// On Android, songs play as audio in the native app (PlaybackService / NativeAudio.kt), which
+// keeps going whatever the page is doing. The YouTube embed is only used for showing the video
+// (the "Play video" setting) and in a browser. Both report the YouTube player's state numbers:
+// 0 ended, 1 playing, 2 paused, 3 buffering, 5 ready and waiting.
+let videoOn = false; // the setting: show the video, so use the embed
+let cbState = () => {};
+let cbError = () => {};
+let actionCb = () => {};
+let last = null; // the song most recently loaded: { id, start, play }
+let nowPlaying = false;
 let volume = 100;
 
-export function ytInit(onState, onError) {
+const nativeOn = () => !!window.MarukaNative && !videoOn;
+export function hasNative() { return !!window.MarukaNative; }
+const tell = (cmd) => window.MarukaNative.postMessage(JSON.stringify(cmd));
+
+// Messages from Android: JSON for the player, a plain word for a notification button.
+let nTime = 0;
+let nDur = 0;
+function hook() {
+  if (!window.MarukaNative) return;
+  window.MarukaNative.onmessage = (e) => {
+    if (typeof e.data !== "string" || e.data[0] !== "{") return actionCb(e.data);
+    const m = JSON.parse(e.data);
+    if (m.e === "time") { nTime = m.t; nDur = m.d; }
+    else if (m.e === "state") state(m.s);
+    else if (m.e === "error") cbError(m.c);
+  };
+}
+function state(s) {
+  if (s === 1) nowPlaying = true;
+  else if (s === 0 || s === 2) nowPlaying = false;
+  cbState(s);
+}
+
+// ---- The YouTube embed ----
+let yt = null;
+let ytReady = false;
+let ytLoading = false;
+let queued = null; // load requested before the player was ready
+
+// ---- Background play, embed only ----
+// Android's WebView pauses the video the moment the app leaves the screen (the page can't
+// stop that). Left alone, the app would read it as "paused from outside", and then pause the
+// player again when it resumed by itself. So a pause that lands right after the page was
+// hidden, and that we did not ask for, is swallowed and playback is resumed.
+let hiddenAt = -1e9;
+let askedPauseAt = -1e9;
+let wantPlaying = false;
+const mark = () => { if (document.hidden) hiddenAt = performance.now(); };
+document.addEventListener("visibilitychange", mark);
+window.addEventListener("pagehide", () => { hiddenAt = performance.now(); });
+window.addEventListener("blur", () => { hiddenAt = performance.now(); });
+function systemPause(s) {
+  if (s === 1) wantPlaying = true;
+  if (s === 0) wantPlaying = false;
+  if (s !== 2 || !wantPlaying) return false;
+  const now = performance.now();
+  if (now - askedPauseAt < 3000 || now - hiddenAt > 3000) return false;
+  for (const wait of [0, 300, 1000, 2500]) {
+    setTimeout(() => { if (ytReady && wantPlaying && yt.getPlayerState?.() !== 1) yt.playVideo(); }, wait);
+  }
+  return true;
+}
+
+function loadEmbed() {
+  if (ytLoading) return;
+  ytLoading = true;
   window.onYouTubeIframeAPIReady = () => {
     yt = new YT.Player("yt-player", {
       width: "100%",
@@ -39,8 +101,8 @@ export function ytInit(onState, onError) {
           yt.setVolume(volume);
           if (queued) ytLoad(...queued);
         },
-        onStateChange: (e) => onState(e.data),
-        onError: (e) => onError(e.data),
+        onStateChange: (e) => { if (!nativeOn() && !systemPause(e.data)) state(e.data); },
+        onError: (e) => { if (!nativeOn()) cbError(e.data); },
       },
     });
   };
@@ -53,28 +115,70 @@ export function ytInit(onState, onError) {
   };
   load();
 }
+
+export function ytInit(onState, onError) {
+  cbState = onState;
+  cbError = onError;
+  hook();
+  if (!nativeOn()) loadEmbed();
+}
+
+/** The "Play video" setting changed: carry on with the same song, in the other player. */
+export function setVideo(on) {
+  if (on === videoOn) return;
+  const at = ytTime();
+  const playing = nowPlaying;
+  ytStop();
+  videoOn = on;
+  if (!nativeOn()) loadEmbed();
+  if (last) ytLoad(last.id, at, playing);
+}
+
 export function ytLoad(id, start, play) {
+  last = { id, start, play };
+  if (nativeOn()) {
+    nTime = start;
+    nDur = 0;
+    return tell({ cmd: "load", id, start, play });
+  }
   queued = ytReady ? null : [id, start, play];
   if (!ytReady) return;
   const what = { videoId: id, startSeconds: start };
   play ? yt.loadVideoById(what) : yt.cueVideoById(what);
 }
 export function ytPlay() {
+  if (nativeOn()) return tell({ cmd: "play" });
   if (ytReady) yt.playVideo();
   else if (queued) queued[2] = true;
 }
 export function ytPause() {
+  askedPauseAt = performance.now();
+  wantPlaying = false;
+  if (nativeOn()) return tell({ cmd: "pause" });
   if (ytReady) yt.pauseVideo();
   else if (queued) queued[2] = false;
 }
 export function ytStop() {
   queued = null;
+  nowPlaying = false;
+  if (window.MarukaNative) tell({ cmd: "stop" });
   if (ytReady) yt.stopVideo();
 }
-export function ytSeek(t) { if (ytReady) yt.seekTo(t, true); }
-export function ytVolume(v) { volume = v; if (ytReady) yt.setVolume(v); }
-export function ytTime() { return (ytReady && yt.getCurrentTime?.()) || 0; }
-export function ytDuration() { return (ytReady && yt.getDuration?.()) || 0; }
+export function ytSeek(t) {
+  if (nativeOn()) { nTime = t; return tell({ cmd: "seek", t }); }
+  if (ytReady) yt.seekTo(t, true);
+}
+export function ytVolume(v) {
+  volume = v;
+  if (window.MarukaNative) tell({ cmd: "volume", v });
+  if (ytReady) yt.setVolume(v);
+}
+export function ytTime() {
+  return nativeOn() ? nTime : (ytReady && yt.getCurrentTime?.()) || 0;
+}
+export function ytDuration() {
+  return nativeOn() ? nDur : (ytReady && yt.getDuration?.()) || 0;
+}
 
 // ---------- Announcement clips ----------
 const clip = new Audio();
@@ -157,7 +261,8 @@ export async function recStop() {
 // ---------- System integration ----------
 export function mediaInit(onAction) {
   // Android app: buttons of the media notification, see PlaybackService.kt.
-  if (window.MarukaNative) window.MarukaNative.onmessage = (e) => onAction(e.data);
+  actionCb = onAction;
+  hook();
   if (!("mediaSession" in navigator)) return;
   for (const a of ["play", "pause", "nexttrack", "previoustrack"]) {
     try { navigator.mediaSession.setActionHandler(a, () => onAction(a)); } catch {}

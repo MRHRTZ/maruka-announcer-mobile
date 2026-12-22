@@ -39,6 +39,7 @@ pub enum Icon {
     Trash,
     Unlock,
     Upload,
+    Video,
     Volume,
 }
 
@@ -85,6 +86,7 @@ pub fn icon(i: Icon) -> impl IntoView {
         Icon::Sparkles => {
             r#"<path d="M11 4c.8 5 2.200 6.400 7 7.200-4.800.8-6.200 2.200-7 7.200-.8-5-2.200-6.400-7-7.200 4.800-.8 6.200-2.200 7-7.200M19 16v5M16.500 18.500h5"/>"#
         }
+        Icon::Video => r#"<rect x="3" y="6" width="13" height="12" rx="2.500"/><path d="m16 10.500 5-3v9l-5-3"/>"#,
         Icon::Stop => r#"<rect fill="currentColor" x="6" y="6" width="12" height="12" rx="2"/>"#,
         Icon::StopAfter => {
             r#"<path d="M3.500 6h17M3.500 12H10M3.500 18H10"/><rect fill="currentColor" x="14" y="12" width="6.500" height="6.500" rx="1"/>"#

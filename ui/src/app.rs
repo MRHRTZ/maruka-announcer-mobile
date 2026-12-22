@@ -174,6 +174,7 @@ impl App {
         bridge::yt_init(&on_state, &on_error);
         on_state.forget();
         on_error.forget();
+        Effect::new(move |_| bridge::set_video(self.settings.with(|s| s.video)));
         bridge::yt_volume(self.settings.get_untracked().volume);
 
         let on_end = Closure::new(move || self.on_clip_end());
@@ -342,6 +343,11 @@ impl App {
             }
         }
         true
+    }
+
+    /// Whether the song's video is shown. Without the Android app there is nothing else to play it.
+    pub fn show_video(self) -> bool {
+        self.settings.with(|s| s.video) || !bridge::has_native()
     }
 
     fn load_song(self, track: &Track, at: f64, play: bool) {

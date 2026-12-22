@@ -51,6 +51,9 @@ pub struct Settings {
     pub fade_in: f64,
     pub fade_out: f64,
     pub volume: f64,
+    /// Show the song's video in the player. Off: audio only, which is what the phone plays in
+    /// the background.
+    pub video: bool,
 }
 
 impl Default for Settings {
@@ -68,6 +71,7 @@ impl Default for Settings {
             fade_in: 2.0,
             fade_out: 2.0,
             volume: 100.0,
+            video: false,
         }
     }
 }
