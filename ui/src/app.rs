@@ -214,6 +214,17 @@ impl App {
             self.load_song(&item.track, self.position.get_untracked(), false);
         }
 
+        // The YouTube embed, used while the video is shown, does its own loading.
+        let up_next = Memo::new(move |_| {
+            let native = !self.show_video();
+            self.queue.with(|q| q.upcoming().first().filter(|_| native).map(|i| i.track.video_id.clone()))
+        });
+        Effect::new(move |_| {
+            if let Some(id) = up_next.get() {
+                bridge::yt_prepare(&id);
+            }
+        });
+
         set_interval(move || self.tick(), std::time::Duration::from_millis(500));
 
         // Deleted recordings stay on disk until the next launch so that deletes can be undone.

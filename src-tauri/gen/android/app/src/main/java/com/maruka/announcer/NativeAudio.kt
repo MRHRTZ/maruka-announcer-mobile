@@ -9,8 +9,11 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import java.util.concurrent.Executors
 import org.json.JSONObject
 import org.schabi.newpipe.extractor.MediaFormat
@@ -46,12 +49,17 @@ object NativeAudio {
   private val io = Executors.newSingleThreadExecutor()
   private var player: ExoPlayer? = null
   private var ready = false
-  private var generation = 0
+  private lateinit var client: okhttp3.OkHttpClient
+  @Volatile private var generation = 0
   private var current: String? = null
   private var retried = false
   /** The streams found for the song, best first, and which one is playing. */
   private var candidates: List<String> = emptyList()
   private var attempt = 0
+  /** The song expected to play next. */
+  @Volatile private var upNext: String? = null
+  /** The streams found ahead of time for it, by song. Only touched on the [io] thread. */
+  private var prepared: Pair<String, List<String>>? = null
   private var cueing = false
   private var lastState = -1
   private var volume = 1f
@@ -67,6 +75,7 @@ object NativeAudio {
   fun handle(context: Context, message: JSONObject) {
     when (message.optString("cmd")) {
       "load" -> load(context, message.getString("id"), message.optDouble("start", 0.0), message.optBoolean("play"))
+      "prepare" -> prepare(context, message.getString("id"))
       "play" -> player?.play()
       "pause" -> player?.pause()
       "stop" -> stop()
@@ -91,7 +100,7 @@ object NativeAudio {
     // each link gets the headers of the client that made it, and the app clients want the byte
     // range in the link (range=) rather than in a Range header, as NewPipe does.
     val rn = java.util.concurrent.atomic.AtomicInteger()
-    val client = okhttp3.OkHttpClient.Builder()
+    client = okhttp3.OkHttpClient.Builder()
       .addInterceptor { chain ->
         val req = chain.request()
         val url = req.url.toString()
@@ -127,7 +136,7 @@ object NativeAudio {
       .build()
     val http = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(client)
     val built = ExoPlayer.Builder(context.applicationContext)
-      .setMediaSourceFactory(DefaultMediaSourceFactory(http))
+      .setMediaSourceFactory(DefaultMediaSourceFactory(http).setLoadErrorHandlingPolicy(errorPolicy))
       .setAudioAttributes(
         AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
         true
@@ -140,6 +149,33 @@ object NativeAudio {
     player = built
     return built
   }
+
+  /** A refused link stays refused: go straight to the next one instead of retrying it for seconds. */
+  private val errorPolicy = object : DefaultLoadErrorHandlingPolicy() {
+    override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+      val refused = (info.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode == 403
+      return if (refused) C.TIME_UNSET else super.getRetryDelayMsFor(info)
+    }
+  }
+
+  /** Looks up the next song while the current one plays, so that it can start without that wait. */
+  private fun prepare(context: Context, id: String) {
+    exo(context)
+    upNext = id
+    io.execute {
+      if (id != upNext || prepared?.first == id) return@execute
+      try {
+        prepared = id to lookup(id)
+      } catch (e: Exception) {
+        // Looked up again, and reported, when its turn comes.
+        Log.w(TAG, "could not prepare $id", e)
+      }
+    }
+  }
+
+  /** Asks for the whole file, as the player does: a bad link still answers a request for a few bytes. */
+  private fun refused(url: String): Boolean =
+    client.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { it.code == 403 }
 
   private fun load(context: Context, id: String, start: Double, play: Boolean) {
     val p = exo(context)
@@ -154,23 +190,36 @@ object NativeAudio {
     resolve(mine, id, start, play)
   }
 
+  /** The song's audio links, best first. Blocks on the network. */
+  private fun lookup(id: String, tries: Int = 3): List<String> {
+    val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
+    val streams = info.audioStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.isUrl }
+    // AAC first (plays everywhere), then the best bit rate.
+    val ranked = streams.sortedWith(
+      compareByDescending<org.schabi.newpipe.extractor.stream.AudioStream> { it.format == MediaFormat.M4A }
+        .thenByDescending { it.averageBitrate }
+    )
+    if (ranked.isEmpty()) throw ContentNotAvailableException("no audio stream")
+    Log.i(TAG, "streams for $id: " + ranked.joinToString { "${it.format} ${it.averageBitrate}k web=" +
+      YoutubeParsingHelper.isWebStreamingUrl(it.content) + " vos=" + YoutubeParsingHelper.isVisionOsStreamingUrl(it.content) })
+    // Now and then all the links of a lookup are refused; those of another one mostly work.
+    if (tries > 1 && refused(ranked[0].content)) {
+      Log.i(TAG, "links for $id refused, looking again")
+      return lookup(id, tries - 1)
+    }
+    return ranked.map { it.content }
+  }
+
   /** Finds the audio stream off the main thread, then hands it to the player. */
-  private fun resolve(mine: Int, id: String, start: Double, play: Boolean) {
+  private fun resolve(mine: Int, id: String, start: Double, play: Boolean, fresh: Boolean = false) {
     io.execute {
+      // Skipped while waiting for its turn.
+      if (mine != generation) return@execute
       try {
-        val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
-        val streams = info.audioStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.isUrl }
-        // AAC first (plays everywhere), then the best bit rate.
-        val ranked = streams.sortedWith(
-          compareByDescending<org.schabi.newpipe.extractor.stream.AudioStream> { it.format == MediaFormat.M4A }
-            .thenByDescending { it.averageBitrate }
-        )
-        if (ranked.isEmpty()) throw ContentNotAvailableException("no audio stream")
-        Log.i(TAG, "streams for $id: " + ranked.joinToString { "${it.format} ${it.averageBitrate}k web=" +
-          YoutubeParsingHelper.isWebStreamingUrl(it.content) + " vos=" + YoutubeParsingHelper.isVisionOsStreamingUrl(it.content) })
+        val links = prepared?.takeIf { !fresh && it.first == id }?.second ?: lookup(id)
         main.post {
           if (mine != generation) return@post
-          candidates = ranked.map { it.content }
+          candidates = links
           attempt = 0
           startStream(candidates[0], start, play)
         }
@@ -270,7 +319,7 @@ object NativeAudio {
         retried = true
         val at = p.currentPosition / 1000.0
         val play = p.playWhenReady
-        resolve(generation, id, at, play)
+        resolve(generation, id, at, play, fresh = true)
         return
       }
       failPlayback()

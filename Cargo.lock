@@ -2328,7 +2328,7 @@ dependencies = [
 
 [[package]]
 name = "maruka-app"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "maruka-core",
  "maruka-youtube",
@@ -2338,7 +2338,7 @@ dependencies = [
 
 [[package]]
 name = "maruka-core"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -2346,7 +2346,7 @@ dependencies = [
 
 [[package]]
 name = "maruka-server"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "axum",
  "env_logger",
@@ -2360,7 +2360,7 @@ dependencies = [
 
 [[package]]
 name = "maruka-ui"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "console_error_panic_hook",
  "gloo-timers",
@@ -2376,7 +2376,7 @@ dependencies = [
 
 [[package]]
 name = "maruka-youtube"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "log",
  "maruka-core",

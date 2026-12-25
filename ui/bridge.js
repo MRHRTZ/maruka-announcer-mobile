@@ -146,6 +146,10 @@ export function ytLoad(id, start, play) {
   const what = { videoId: id, startSeconds: start };
   play ? yt.loadVideoById(what) : yt.cueVideoById(what);
 }
+/** Tells the Android player which song comes next, so that it can look it up ahead of time. */
+export function ytPrepare(id) {
+  if (window.MarukaNative) tell({ cmd: "prepare", id });
+}
 export function ytPlay() {
   if (nativeOn()) return tell({ cmd: "play" });
   if (ytReady) yt.playVideo();
@@ -269,7 +273,8 @@ export function mediaInit(onAction) {
   }
 }
 // A silent loop owned by this page keeps lock-screen controls attached to the app
-// rather than to the embedded player.
+// rather than to the embedded player. Not in the Android app: it has its own media session, and
+// Android turns the native player down ("ducks" it) each time the page starts a sound.
 const silence = new Audio("data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQQAAAAAAA==");
 silence.loop = true;
 let lock = null;
@@ -290,7 +295,7 @@ export function mediaUpdate(title, artist, art, isPlaying) {
   window.MarukaNative?.postMessage(JSON.stringify({ title, artist, playing: isPlaying, active: !!title }));
   playing = isPlaying;
   awake();
-  isPlaying ? silence.play().catch(() => {}) : silence.pause();
+  isPlaying && !window.MarukaNative ? silence.play().catch(() => {}) : silence.pause();
   if (!("mediaSession" in navigator)) return;
   navigator.mediaSession.metadata = new MediaMetadata({
     title: title || "Maruka Announcer", artist, album: "Maruka Announcer", artwork: [{ src: new URL(art || "/icon.png", location.href).href }],

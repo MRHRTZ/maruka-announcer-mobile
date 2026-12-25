@@ -40,7 +40,7 @@ Keyboard shortcuts on a computer: `F1` `F2` `F3` for the steps, `Esc` for emerge
 
 ## Status
 
-Version 2.0.0. The interface is tested in a phone-sized browser. Still to be checked on a
+Version 2.0.1. The interface is tested in a phone-sized browser. Still to be checked on a
 real phone: microphone recording, the on-screen keyboard and swiping. Background playback
 was tested on a real phone.
 

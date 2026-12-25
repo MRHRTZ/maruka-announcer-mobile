@@ -21,6 +21,8 @@ extern "C" {
     pub fn lyrics_scroll();
     #[wasm_bindgen(js_name = ytLoad)]
     pub fn yt_load(id: &str, start: f64, play: bool);
+    #[wasm_bindgen(js_name = ytPrepare)]
+    pub fn yt_prepare(id: &str);
     #[wasm_bindgen(js_name = ytPlay)]
     pub fn yt_play();
     #[wasm_bindgen(js_name = ytPause)]
